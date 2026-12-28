@@ -1,6 +1,7 @@
 // Fortnite & Classic RDR2 radial Emote Wheel HUD + zero-delay input controller for Kerosene Addon API 1.3.
 #include "wheel_hud.hpp"
 #include "emote_runtime.hpp"
+#include "host.hpp"
 #include "menu_hud.hpp"
 #include "vi_natives.hpp"
 
@@ -139,7 +140,7 @@ inline bool vk_down(int vk)
     if ((GetAsyncKeyState(vk) & 0x8000) != 0) return true;
     // ViceMMD: our own input_capture makes ViceHook answer 0 to every GetAsyncKeyState caller, this wheel too, so a
     // held key read as released one tick after opening. Kerosene's key_state is not blocked.
-    if ((g_open || g_release_wait || g_grace_t > 0.0) && g_api && KEROSENE_API_HAS(g_api, key_state))
+    if ((g_open || g_release_wait || g_grace_t > 0.0 || vi_host::running()) && g_api && KEROSENE_API_HAS(g_api, key_state))
         return (g_api->key_state(g_api->context, static_cast<uint32_t>(vk)) & KEROSENE_INPUT_DOWN) != 0;
     return false;
 }

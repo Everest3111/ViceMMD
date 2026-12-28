@@ -1,5 +1,6 @@
 #include "menu_hud.hpp"
 #include "emote_runtime.hpp"
+#include "host.hpp"
 #include "vi_natives.hpp"
 #include "wheel_hud.hpp"
 
@@ -45,6 +46,7 @@ KeroHud g_hud = 0;
 bool g_open = false;
 bool g_frees_mouse = false; // F6 is also the launcher's key that lets the mouse go
 int g_key = kKeyDefault;
+std::string g_wheel_key; // opens the wheel without Kerosene, as written in the settings; Kerosene has its own hotkeys
 int g_tab = 0;
 int g_pick[kTabCount]{};
 int g_top[kTabCount]{};
@@ -150,13 +152,25 @@ std::string key_of(const std::string& label)
     return k;
 }
 
+// A letter, a digit or F1 to F12, else 0.
+int key_named(const std::string& s)
+{
+    if (s.size() == 1 && ((s[0] >= '0' && s[0] <= '9') || (s[0] >= 'A' && s[0] <= 'Z'))) return s[0];
+    if (s.size() == 1 && s[0] >= 'a' && s[0] <= 'z') return s[0] - 32;
+    if (s.size() < 2 || (s[0] != 'F' && s[0] != 'f')) return 0;
+    const int n = std::atoi(s.c_str() + 1);
+    return n >= 1 && n <= 12 ? VK_F1 + n - 1 : 0;
+}
+
 void save_settings()
 {
     g_save_in = -1.0;
     const std::wstring path = ini_path(), temp = path + L".new";
     FILE* f = nullptr;
     if (_wfopen_s(&f, temp.c_str(), L"wb") != 0 || !f) return;
-    std::fprintf(f, "# ViceMMD settings, written by its menu. menu_key: F1 to F12.\r\nmenu_key=F%d\r\n", g_key - VK_F1 + 1);
+    std::fprintf(f, "# ViceMMD settings, written by its menu. menu_key: F1 to F12.\r\nmenu_key=F%d\r\n"
+                    "# wheel_key: held, it opens the wheel. A letter, a digit or F1 to F12. With Kerosene it is set in Kerosene's hotkeys.\r\nwheel_key=%s\r\n",
+                 g_key - VK_F1 + 1, g_wheel_key.c_str());
     for (int t = 1; t < kTabCount; ++t)
         for (const Row& r : rows_of(t)) {
             if (r.flag == &g_party) continue; // starts off every time
@@ -434,6 +448,11 @@ void load_settings()
     if (const auto k = kept.find("menu_key"); k != kept.end() && k->second.size() > 1 && (k->second[0] == 'F' || k->second[0] == 'f')) {
         const int n = std::atoi(k->second.c_str() + 1);
         if (n >= 1 && n <= 12) g_key = VK_F1 + n - 1;
+    }
+    if (const auto k = kept.find("wheel_key"); k != kept.end()) {
+        const int vk = key_named(k->second);
+        g_wheel_key = vk && vk != g_key ? k->second : "";
+        vi_host::bind_wheel_key(g_wheel_key.empty() ? 0 : vk);
     }
     for (int t = 1; t < kTabCount; ++t)
         for (const Row& r : rows_of(t)) {

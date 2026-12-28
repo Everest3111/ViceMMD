@@ -281,7 +281,12 @@ namespace MmdViewer
             }
         }
 
-        static string Plugin(string game) => Path.GetFullPath(Path.Combine(game, "..", "..", "..", "ViceMMD.asi"));
+        // The folder is mods\ViceMMD, or mods\Kerosene\addons\local.vicemmd from before 0.5.0.
+        static string Plugin(string game)
+        {
+            var beside = Path.GetFullPath(Path.Combine(game, "..", "ViceMMD.asi"));
+            return File.Exists(beside) ? beside : Path.GetFullPath(Path.Combine(game, "..", "..", "..", "ViceMMD.asi"));
+        }
 
         // The game loads a copy of the plugin, so a locked file would not tell.
         public static bool GameRunning => Process.GetProcesses().Any(p => Regex.IsMatch(NameOf(p), "^(larp|vodka|darner|victory)", RegexOptions.IgnoreCase));
@@ -296,7 +301,7 @@ namespace MmdViewer
         // Null when ViceMMD is there, otherwise the reason.
         public static string WhyNotSend(string game)
         {
-            if (game.Length == 0) return "Choose the game folder first: press the ... button beside Send to game and pick mods\\Kerosene\\addons\\local.vicemmd.";
+            if (game.Length == 0) return "Choose the game folder first: press the ... button beside Send to game and pick the ViceMMD folder in your mods folder.";
             var asi = Plugin(game);
             if (!Directory.Exists(game) || !File.Exists(asi)) return "ViceMMD was not found at " + game;
             return null;

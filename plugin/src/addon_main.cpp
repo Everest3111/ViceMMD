@@ -2,12 +2,13 @@
 // (Addon API 1.3, GTA VI 1.0.2.1).
 //
 // Exports kerosene_addon_manifest, kerosene_addon_info, kerosene_addon_init, kerosene_addon_shutdown.
-// Needs Kerosene and ViceHook (no VISE required).
+// Needs ViceHook (no VISE required). With Kerosene it is one of its addons; without, it runs by itself (host.cpp).
 // Safely detects if VISE's vi-emotes-pose.asi is already loaded in the same process to prevent double-hooking.
 
 #include "../third_party/kerosene_addon.h"
 #include "../third_party/vicehook/main.h"
 #include "emote_runtime.hpp"
+#include "host.hpp"
 #include "menu_hud.hpp"
 #include "pose_engine.hpp"
 #include "wheel_hud.hpp"
@@ -21,7 +22,7 @@
 
 #define VI_ADDON_ID      "local.vicemmd"
 #define VI_ADDON_NAME    "ViceMMD"
-#define VI_ADDON_VERSION "0.4.4"
+#define VI_ADDON_VERSION "0.5.0"
 
 KEROSENE_ADDON_MANIFEST(VI_ADDON_ID, VI_ADDON_NAME, VI_ADDON_VERSION, 3);
 KEROSENE_ADDON_REQUIRES("kerosene >= 0.13.5");
@@ -40,6 +41,7 @@ int32_t g_sub_died = 0;
 // stayed in the game and the next copy refused to start ("prologue mismatch"). ViceHook runs this just before it unloads us.
 // This copy stays mapped (pose_engine.cpp pins it), so from then on it tells Kerosene it is no addon: the new copy is the one.
 bool g_retired = false;
+bool g_alone = false; // running without Kerosene
 void on_plugin_unload();
 void watch_plugin_unload()
 {
@@ -80,45 +82,18 @@ bool dir_exists_w(const std::wstring& p)
 
 vi_rt::AssetPaths resolve_asset_paths(const KeroseneApiV1* api)
 {
-    vi_rt::AssetPaths ap{};
-    char ddir[MAX_PATH * 2]{};
-    if (api && KEROSENE_API_HAS(api, get_data_dir) && api->get_data_dir(api->context, ddir, sizeof(ddir)) == KEROSENE_OK)
-        ap.data_dir = utf8_to_wide(ddir);
-
-    // Module path: <root>\mods\VIEmotes.asi or <root>\plugins\VIEmotes.asi
-    HMODULE self = nullptr;
-    wchar_t mpath[MAX_PATH]{};
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCWSTR>(&resolve_asset_paths), &self);
-    GetModuleFileNameW(self, mpath, MAX_PATH);
-    std::wstring mods_dir(mpath);
-    const size_t sl1 = mods_dir.find_last_of(L"\\/");
-    if (sl1 != std::wstring::npos) mods_dir.resize(sl1 + 1);
-    std::wstring root_dir = mods_dir;
-    if (!root_dir.empty()) root_dir.pop_back();
-    const size_t sl2 = root_dir.find_last_of(L"\\/");
-    if (sl2 != std::wstring::npos) root_dir.resize(sl2 + 1);
-
-    // Priority order for assets (poses, rdr, ui):
-    // 1. Standalone Kerosene addon data dir: <mods>/Kerosene/addons/io.github.vi-emotes/
-    // 2. Sibling folder beside VIEmotes.asi: <mods>/VIEmotes/
-    // 3. Shared VISE asset folder (avoids duplicating 561 MB when both exist): <root>/scripts/vi_emotes/
-    const std::vector<std::wstring> candidates = {
-        ap.data_dir,
-        mods_dir + L"VIEmotes\\",
-        root_dir + L"scripts\\vi_emotes\\",
-    };
-    ap.asset_root = ap.data_dir;
-    for (const auto& cand : candidates) {
-        if (!cand.empty() && dir_exists_w(cand + L"poses")) {
-            ap.asset_root = cand;
-            break;
-        }
+    // The same folder with and without Kerosene (host.cpp).
+    std::wstring dir = vi_host::data_dir(vi_host::mods_dir());
+    if (!dir_exists_w(dir)) { // a folder we may not write in: Kerosene's own answer
+        char kept[MAX_PATH * 2]{};
+        if (KEROSENE_API_HAS(api, get_data_dir) && api->get_data_dir(api->context, kept, sizeof(kept)) == KEROSENE_OK) dir = utf8_to_wide(kept);
     }
-    ap.poses_dir = ap.asset_root + L"poses\\";
-    ap.rdr_dir = ap.asset_root + L"rdr\\";
-    ap.ui_dir = ap.asset_root + L"ui\\";
-    ap.ini_path = ap.data_dir + L"vi-emotes-pose.ini";
+    vi_rt::AssetPaths ap{};
+    ap.data_dir = ap.asset_root = dir;
+    ap.poses_dir = dir + L"poses\\";
+    ap.rdr_dir = dir + L"rdr\\";
+    ap.ui_dir = dir + L"ui\\";
+    ap.ini_path = dir + L"vi-emotes-pose.ini";
     return ap;
 }
 
@@ -181,6 +156,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* o
 
 KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* api)
 {
+    if (g_api) return KEROSENE_ERROR; // it runs already
     if (!api || api->abi_major != KEROSENE_ADDON_ABI_MAJOR || api->abi_minor < 3u)
         return KEROSENE_UNSUPPORTED_ABI;
     g_api = api;
@@ -201,6 +177,7 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     const std::vector<std::wstring> pose_dirs = {ap.poses_dir, ap.asset_root + L"fortnite\\poses\\"};
     if (!vi_pose::init(game_base, pose_dirs, ap.ini_path, &pose_log_bridge)) {
         api->log(api->context, KEROSENE_LOG_ERROR, "ViceMMD: failed to initialize pose engine on this game build.");
+        g_api = nullptr;
         return KEROSENE_ERROR;
     }
 
@@ -267,6 +244,8 @@ KEROSENE_EXPORT void KEROSENE_CALL kerosene_addon_shutdown(void)
     g_hk_wheel = g_hk_stop = g_hk_party = 0;
     g_yielded_to_vise = false;
     g_api = nullptr;
+    if (g_alone) vi_host::stop();
+    g_alone = false;
 }
 
 } // extern "C"
@@ -278,4 +257,41 @@ void on_plugin_unload()
     vi_pose::begin_unload();
     kerosene_addon_shutdown();
 }
+
+// ---- Without Kerosene -------------------------------------------------------------------------------------------
+
+// ViceHook runs this as our script. All plugins are loaded by then, so whether Kerosene is there is settled: if it is, it
+// starts us itself, and the player's switch for the addon counts.
+void script_main()
+{
+    scriptWait(500);
+    if (GetModuleHandleW(L"Kerosene.asi")) {
+        for (int i = 0; i < 60 && !g_api; ++i) scriptWait(1000);
+        if (!g_api) logLine("ViceMMD: Kerosene is here but did not start ViceMMD. Look under Addons in its menu; it needs Kerosene 0.13.5 or newer.");
+        for (;;) scriptWait(10000);
+    }
+    const KeroseneApiV1* api = vi_host::api();
+    if (!api) logLine("ViceMMD: this ViceHook is too old, it needs 0.12.0 or newer.");
+    else {
+        g_alone = true;
+        logLine("ViceMMD: no Kerosene, running on ViceHook alone");
+        if (kerosene_addon_init(api) != KEROSENE_OK) { // it has said why
+            vi_host::stop();
+            g_alone = false;
+        }
+    }
+    for (;;) {
+        scriptWait(g_alone ? 0 : 10000);
+        if (!g_alone) continue;
+        vi_host::frame_begin();
+        vi_host::frame_tick();
+    }
+}
 } // namespace
+
+BOOL WINAPI DllMain(HINSTANCE module, DWORD why, LPVOID)
+{
+    if (why == DLL_PROCESS_ATTACH) scriptRegister(module, &script_main);
+    else if (why == DLL_PROCESS_DETACH) scriptUnregister(module);
+    return TRUE;
+}

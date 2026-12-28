@@ -2,7 +2,7 @@
 
 ## In the game folder
 
-Everything is in `mods\Kerosene\addons\local.vicemmd`. The viewer makes all of it.
+Everything is in `mods\ViceMMD`, or in `mods\Kerosene\addons\local.vicemmd` if an older version made that and there is no `mods\ViceMMD`. The viewer makes all of it.
 
 | File | What it is |
 | --- | --- |

@@ -251,7 +251,7 @@ namespace MmdViewer
             menu.AddItem(new GUIContent("Open the export folder"), false, () => { Directory.CreateDirectory(emotes.folder); EditorUtility.OpenWithDefaultApp(emotes.folder); });
             menu.AddItem(new GUIContent("Choose the game folder..."), false, () =>
             {
-                var picked = EditorUtility.OpenFolderPanel("The local.vicemmd folder", MmdEmotes.GameFolder, "");
+                var picked = EditorUtility.OpenFolderPanel("The ViceMMD folder in your mods folder", MmdEmotes.GameFolder, "");
                 if (!string.IsNullOrEmpty(picked)) MmdEmotes.GameFolder = Path.GetFullPath(picked);
             });
             menu.AddItem(new GUIContent("Choose ffmpeg.exe..."), false, () =>
