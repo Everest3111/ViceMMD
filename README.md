@@ -20,7 +20,7 @@ ViceMMD is two things that work together:
 
 ## New in ViceMMD
 
-| | |
+| Feature | What it does |
 | --- | --- |
 | **Only your dances** | The wheel and the menu show the dances you add, not the emotes of VI Emotes |
 | **Its own menu** | F6, for keyboard and controller: dances, camera, music, crowd, wheel |
