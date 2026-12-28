@@ -1,0 +1,6 @@
+{
+  "name": "MMDViewer.Editor",
+  "rootNamespace": "MmdViewer",
+  "includePlatforms": [ "Editor" ],
+  "autoReferenced": true
+}

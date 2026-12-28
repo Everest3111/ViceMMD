@@ -1,0 +1,15 @@
+plugin/out/
+*.wav
+*.ogg
+*.mp3
+*.anim
+*.vmd
+*.fbx
+*.FBX
+*.vian
+*.vcam
+*.vface
+*.unitypackage
+SongTitles.json
+DanceCameras.json
+own_emotes.txt
