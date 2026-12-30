@@ -76,6 +76,8 @@ bool music_available();
 bool music_play(const std::wstring& intro_wav, const std::wstring& loop_wav, bool should_loop, float volume);
 void music_set_volume(float volume);
 void music_stop();
+float music_bass(); // ViceMMD
+void frame_begin(bool same_time); // ViceMMD
 void set_external_paused(bool paused);
 void sfx_play(const std::wstring& wav_path, float volume);
 

@@ -5,6 +5,8 @@
 #include "pose_core.hpp"
 #include "face_track.hpp"
 #include "dance_camera.hpp"
+#include "beat_pulse.hpp" // ViceMMD
+#include "frame_time.hpp" // ViceMMD
 #include "../third_party/minhook/MinHook.h"
 
 #include <windows.h>
@@ -681,6 +683,20 @@ public:
         if (req_ev_)
             SetEvent(req_ev_);
         return true;
+    }
+
+    // ViceMMD: the bass where the song is now, for the screen effect; -1 when none.
+    float bass()
+    {
+        const double at = position();
+        if (at < 0.0)
+            return -1.0f;
+        std::unique_lock lock(mtx_);
+        const WAVEFORMATEX& f = intro_.fmt;
+        if (!voice_ || f.wBitsPerSample != 16 || !f.nBlockAlign)
+            return -1.0f;
+        return vi_beat::bass_level(reinterpret_cast<const int16_t*>(intro_.pcm.data()), intro_.pcm.size() / f.nBlockAlign,
+                                   f.nChannels, static_cast<int>(f.nSamplesPerSec), static_cast<size_t>(at * f.nSamplesPerSec));
     }
 
     // ViceMMD: how far the song is, in seconds; -1 when none plays or its place is not known.
@@ -1915,7 +1931,7 @@ void apply(Active& a, float* frame, uint8_t* records, int rec_count, size_t fram
     const float w = (weight_override >= 0.0f) ? weight_override : raw_w;
     const float cur_rate = a.rate.load(std::memory_order_relaxed);
     if (!a.rate_driven && std::fabs(cur_rate - 1.0f) < 1e-4f) {
-        a.anim_t = std::fmax(0.0, now - a.t_start);
+        a.anim_t = std::fmax(0.0, vi_frame::shown(now) - a.t_start); // changed in ViceMMD
         a.last_eval_now = now;
     } else {
         if (!a.rate_driven) {
@@ -5008,6 +5024,10 @@ void shutdown()
         retire_slot(sl);
     g.slot_hi.store(0, std::memory_order_release);
     free_retired();
+    // ViceMMD: this copy stays mapped after a reload, so what it keeps is lost. A pose still retiring holds its own clip.
+    g_reader.ready.clear();
+    g.clips.clear();
+    g.clip_used.clear();
     if (g_mh_inited && !g_unloading) {
         MH_Uninitialize();
         g_mh_inited = false;
@@ -5305,6 +5325,8 @@ void set_jaw(bool on, float degrees)
 }
 
 void music_stop() { g_music.stop(); }
+float music_bass() { return g_music.bass(); } // ViceMMD
+void frame_begin(bool same_time) { vi_frame::g_at.store(same_time ? anim_now_s() : -1.0, std::memory_order_relaxed); } // ViceMMD
 
 // ViceMMD: where the player's dance is, in seconds; -1 when none plays.
 double playback_time()
@@ -5312,7 +5334,7 @@ double playback_time()
     Active* a = g.slots[0].cur.load(std::memory_order_acquire);
     if (!a || a->finished.load(std::memory_order_acquire) || a->t_stop.load(std::memory_order_acquire) > 0)
         return -1.0;
-    return std::fmax(0.0, anim_now_s() - a->t_start);
+    return std::fmax(0.0, vi_frame::shown(anim_now_s()) - a->t_start);
 }
 
 // ViceMMD: the song sets the time. If it got away from the dance (sound that broke off in a long stutter), everyone doing

@@ -31,6 +31,9 @@ struct Settings {
     bool lock_rotation = true;
     bool slow_wheel = false;
     bool show_hud = false;
+    bool timing_fix = true;            // ViceMMD: body and camera show the same moment
+    int screen_fx = 0;                 // ViceMMD: which effect pulses on the beat, 0 = off
+    float screen_fx_strength = 0.6f;
     bool sing = true;     // ViceMMD: the mouth moves with the song
     float sing_wide = 1.0f;
     bool wheel_on = true; // ViceMMD: off = no button or hotkey opens the wheel and the game gets every button

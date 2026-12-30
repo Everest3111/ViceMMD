@@ -3,6 +3,7 @@
 #include "vi_natives.hpp"
 #include "wheel_hud.hpp"
 #include "dance_camera.hpp"
+#include "beat_pulse.hpp" // ViceMMD
 #include "../third_party/vicehook/natives.h"
 
 #include <windows.h>
@@ -1708,16 +1709,56 @@ void dance_camera_off()
     klog(KEROSENE_LOG_INFO, "vicemmd: dance camera off");
 }
 
+void screen_fx_off(); // ViceMMD
+
 void dance_camera_forget()
 {
     dance_camera_off();
+    screen_fx_off();
     g_dcam_has_stage = false;
     g_dcam_failed = false;
+}
+
+// ViceMMD: one of three of the game's screen effects, as strong as the song's bass.
+constexpr uint32_t kScreenFx[] = {0xBD7DE50Eu, 0xFA4242EDu, 0x41E0BB92u};
+uint32_t g_fx = 0; // the one running, 0 = none
+vi_beat::Pulse g_fx_pulse;
+double g_fx_wait = 0.0;
+
+void screen_fx_off()
+{
+    g_fx_pulse = {};
+    g_fx_wait = 0.0;
+    if (!g_fx) return;
+    GRAPHICS::_ANIMPOSTFX_STOP_STACKHASH_POSTFX(g_fx);
+    g_fx = 0;
+}
+
+void screen_fx_tick(double step)
+{
+    const int pick = g_cfg.screen_fx;
+    if (pick < 1 || pick > static_cast<int>(std::size(kScreenFx)) || vi_nat::is_cutscene_playing()) {
+        screen_fx_off();
+        return;
+    }
+    const uint32_t fx = kScreenFx[pick - 1];
+    if (g_fx && g_fx != fx) screen_fx_off();
+    const float pulse = g_fx_pulse.update(vi_pose::music_bass(), step);
+    g_fx_wait -= step;
+    if (!GRAPHICS::_ANIMPOSTFX_IS_STACKHASH_PLAYING(fx)) {
+        if (g_fx_wait > 0.0) return;
+        g_fx_wait = 0.5; // an effect that will not start is not asked every frame
+        GRAPHICS::_ANIMPOSTFX_PLAY_TAG(fx);
+        klog(KEROSENE_LOG_INFO, "vicemmd: screen effect %d started", pick);
+    }
+    g_fx = fx;
+    GRAPHICS::_ANIMPOSTFX_SET_STRENGTH(static_cast<int>(fx), pulse * g_cfg.screen_fx_strength);
 }
 
 // The dance's own clock (real time without pauses), so a slow or skipped frame costs the camera nothing.
 void dance_clock(double step)
 {
+    vi_pose::frame_begin(g_cfg.timing_fix); // ViceMMD: before the clock is read
     g_song_check_t += step;
     if (g_song_check_t >= 0.5) {
         g_song_check_t = 0.0;
@@ -1726,6 +1767,7 @@ void dance_clock(double step)
     }
     const double t = vi_pose::playback_time();
     g_current_t = t >= 0.0 ? t : g_current_t + step;
+    screen_fx_tick(step);
 }
 
 void dance_camera_tick(Ped ped, double step)

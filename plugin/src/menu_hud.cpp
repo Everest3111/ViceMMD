@@ -98,6 +98,9 @@ std::vector<Row> rows_of(int tab)
     case 1:
         toggle("Dance camera", "Shows the dance through its own camera. Can be switched while dancing.", &s.dance_camera);
         real("Camera height", "Raises or lowers the dance camera.", &s.dance_camera_height, -50, 50, 5, "%+.0f cm", 100.0f);
+        toggle("Body and camera in step", "Body and dance camera show the same moment in each frame.", &s.timing_fix);
+        whole("Beat effect", "A screen effect pulses with the song's bass. 0 is off; 1 to 3 are three of the game's effects.", &s.screen_fx, 0, 3, 1, "%.0f");
+        real("Beat effect strength", "How strong the pulse is.", &s.screen_fx_strength, 10, 100, 10, "%.0f%%", 100.0f);
         break;
     case 2:
         toggle("Music", "The song of the dance.", &s.music_enabled, &vi_rt::apply_music_volume);

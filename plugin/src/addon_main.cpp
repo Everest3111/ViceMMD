@@ -22,7 +22,7 @@
 
 #define VI_ADDON_ID      "local.vicemmd"
 #define VI_ADDON_NAME    "ViceMMD"
-#define VI_ADDON_VERSION "0.5.0"
+#define VI_ADDON_VERSION "0.5.0-rc1"
 
 KEROSENE_ADDON_MANIFEST(VI_ADDON_ID, VI_ADDON_NAME, VI_ADDON_VERSION, 3);
 KEROSENE_ADDON_REQUIRES("kerosene >= 0.13.5");
